@@ -13,6 +13,12 @@
 
 This guide describes how to deploy Mission Landing Zone (MLZ) using the ARM template at [src/mlz.json](../../src/mlz.json) using either Azure CLI or Azure PowerShell. The supported clouds for this guide include the Azure Commercial, Azure Government, Azure Government Secret, and Azure Government Top Secret.
 
+> [!WARNING]
+> Compile Bicep before deployment and execute regression tests against the matching
+> compiled ARM artifact. Ensure the ARM template and portal UI definition originate
+> from the same repository revision. Offline regression testing does not establish
+> successful Azure deployment, regional availability, or compliance validation.
+
 MLZ has only one required parameter, identifier, and provides sensible defaults for the rest. This allows for simple deployments that specify only the parameters that need to differ from the defaults. Information on all the parameters will be provided later in this guide. First, the prerequisites must be completed before any deployments are initiated.
 
 ## Prerequisites
@@ -42,10 +48,55 @@ Resource group and resource names are derived from the following parameters:
 
 Parameter Name | Default Value | Description
 :------------- | :------------ | :----------
-`environmentAbbreviation` | dev | The abbreviation for the target environment.
-`resourcePrefix` |  | A prefix, 1-6 alphanumeric characters without whitespace, used to prefix resources and generate uniqueness for resources within your subscription. Ideally, the value should represent a department or project within your organization.
+`environmentAbbreviation` | dev | Tags and service settings; also a naming component for `legacy` and temporary CMK VM templates.
+`identifier` | Required | 1-5 lowercase alphanumeric characters; final lab/deployment suffix for `lab-il2` (use `mlz`), upstream identifier position for `legacy`.
 
 ### Deployment Scope
+
+The Bicep root defaults `deploymentProfile` to `lab-il2`. It deploys only the
+Hub and Operations tiers, with one pair of Hub/Operations VNet peerings. Shared Services,
+Identity, ADDS, and MLZ jump-box workload resource groups are not deployed. Setting
+`deployIdentity`, `deployActiveDirectoryDomainServices`, `deployLinuxVirtualMachine`, or
+`deployWindowsVirtualMachine` to `true` cannot override this profile; these requests are
+ignored. Bastion remains optional. Diagnostic storage uses Microsoft-managed keys by
+default, with Azure Storage encryption at rest and infrastructure encryption enabled.
+
+### Diagnostic Storage Encryption
+
+`enableCustomerDiagnosticStorageCmk` is a Boolean parameter with default `false`.
+For `lab-il2`, `false` skips the entire diagnostic-storage CMK workflow; `true`
+opts in to the existing MLZ Key Vault, managed identity, temporary management VM,
+key-creation, and related encryption-support resources. Both modes retain
+`requireInfrastructureEncryption: true` and the existing blob, file, queue, and
+table encryption settings.
+
+For `legacy`, diagnostic-storage CMK remains enabled regardless of this parameter.
+Shared-module defaults preserve existing add-on behavior. The option applies only
+to MLZ diagnostic storage, not independently managed Identity, Shared Services,
+workload VMs, disks, Key Vaults, or other separately deployed resources.
+
+The lab-il2 default is CMK off. Before deployment, compile Bicep and execute the
+regression tests against the matching ARM artifact. The CMK-enabled path retains
+the known upstream `TagsByResource` issue and has not been validated successfully
+in Azure. This option targets fresh deployments; no migration or resource-cleanup
+logic is included.
+
+Identity and Shared Services workloads can be deployed separately. Their resource
+groups, networks, peering, DNS integration, and workloads are outside this deployment.
+Operations retains Log Analytics, Private Link Scope, storage, and diagnostics;
+Hub retains Firewall, routing, and private DNS. Diagnostic CMK support is opt-in.
+
+Use `deploymentProfile=legacy` with Azure CLI, or `-deploymentProfile legacy` with
+PowerShell, to retain the upstream Hub/Operations/Shared Services topology and its
+optional Identity, ADDS, and jump-box switches. ADDS requires both Identity and ADDS
+switches. The legacy profile also preserves the existing identifier, environment,
+location, tier, and resource-role naming convention. The default lab profile
+uses the centralized lab naming rules described below.
+
+> [!WARNING]
+> Changing profiles in an existing incremental deployment does not delete excluded
+> resources. Plan their migration or removal separately. Subscription-wide Defender
+> and activity-log settings still apply to the selected Hub/Operations subscriptions.
 
 MLZ can deploy to a single subscription or multiple subscriptions. A test and evaluation deployment may deploy everything to a single subscription, and a production deployment may place each tier into its own subscription.
 
@@ -53,12 +104,13 @@ The optional parameters related to subscriptions are below. They default to the 
 
 Parameter Name | Default Value | Description
 :------------- | :------------ | :----------
-`deployIdentity` | false | Choose to deploy the identity resources. The identity resoures are not required if you plan to use cloud identities.
+`deploymentProfile` | lab-il2 | Two-tier lab topology and naming, or `legacy` for upstream topology and naming.
+`deployIdentity` | false | Legacy profile only: choose to deploy the Identity tier.
 `hubSubscriptionId` | Deployment subscription | Subscription containing the firewall and network hub
-`identitySubscriptionId` | Deployment subscription | Tier 0 for identity solutions
+`identitySubscriptionId` | Deployment subscription | Legacy profile only: Tier 0 for identity solutions
 `location` | deployment().location | The region to deploy resources into.
 `operationsSubscriptionId` | Deployment subscription | Tier 1 for network operations and security tools
-`sharedServicesSubscriptionId` | Deployment subscription | Tier 2 for shared services
+`sharedServicesSubscriptionId` | Deployment subscription | Legacy profile only: Tier 2 for shared services
 
 ### Networking
 
@@ -271,11 +323,58 @@ Parameter Name | Default Value | Description
 
 ### Modifying the Naming Conventions
 
-MLZ resources are named according to the naming conventions defined in the following bicep file: [src/bicep/modules/naming-convention.bicep](../../src/modules/naming-convention.bicep)
+MLZ resources are named centrally in [naming-convention.bicep](../../src/modules/naming-convention.bicep).
 
-There are two conventions used, depending on the type of resource. One convention is used to signify the relationship between itself and parent resources so the name contains a service token. The other convention is the same except it lacks the service token. Global resources, like storage accounts, use the unique string function to create names that will prevent collisions with other Azure customers.
+For `lab-il2`, `lab` and `il2` are constants; the region abbreviation comes
+from [locations.json](../../src/data/locations.json), and the required `identifier`
+parameter is the final lab/deployment suffix. USGov Arizona is the intended lab
+region; `identifier=mlz` and `location=usgovarizona` give these source-derived examples:
 
-When modifying the naming conventions, be sure to only reorder the components or remove components for the `namingConvention` and `namingConvention_Service` variables.
+Resource | Lab name
+--- | ---
+Firewall / policy | `afw-lab-az-il2-mlz` / `afwp-lab-az-il2-mlz`
+Firewall public IPs | `pip-lab-az-il2-afw-client-mlz` / `pip-lab-az-il2-afw-management-mlz`
+Tier resource groups | `rg-lab-az-il2-hub-mlz` / `rg-lab-az-il2-operations-mlz`
+Tier networks | `vnet-lab-az-il2-hub-mlz` / `vnet-lab-az-il2-operations-mlz`
+Operations workspace / scope | `log-lab-az-il2-operations-mlz` / `pls-lab-az-il2-operations-mlz`
+Monitor endpoint / NIC | `pe-lab-az-il2-operations-pls-mlz` / `nic-lab-az-il2-operations-pls-mlz`
+VNet diagnostics | `diag-lab-az-il2-hub-vnet-mlz`
+
+NSGs, route tables, convention-generated subnets, storage endpoints, diagnostics,
+flow logs, and encryption-support identities retain their tier/service/role
+discriminators. The resource-group purpose `network` is deliberately omitted.
+`environmentAbbreviation` remains available for tags and service settings, but does
+not affect lab infrastructure names. Actual resource placement still follows
+`location`; Arizona's `az` is not an independent editable naming field. Virginia
+remains dynamically mapped to `va`; verify resource availability before deployment.
+
+The reusable naming module permits an empty delimiter. Full MLZ networking supplies
+`'-'`, and no root or portal delimiter option is exposed. Empty-delimiter regression
+coverage does not make it a selectable full-deployment option.
+
+Diagnostic storage account names use the 13-character `uniqueString` result from
+the purpose-substituted storage seed and resource-group ID, without an `st` prefix.
+Diagnostic CMK Key Vault names use `kv` plus a 13-character hash of the tier
+subscription ID, resource-group name, and purpose-substituted vault seed. These are
+not full human-readable names. Algorithms and scopes are unchanged; deterministic
+hashes do not guarantee global name availability.
+Temporary CMK VM, disk, and VM NIC templates retain legacy naming, including their
+environment component; there is no VM/computer-name redesign. Required Azure subnet
+names, private DNS domains, derived parent-resource names, GUID role assignments,
+and deployment names retain their existing behavior.
+
+`legacy` retains the upstream `namingConvention` and `namingConvention_Service`
+templates, tokens, and stamp behavior. Shared naming modules default to `legacy`
+when called without a profile, preserving add-on naming. Only Hub and Operations
+receive lab overrides. Independently managed Identity, Shared Services, and other
+follow-on workloads are outside this naming profile.
+
+> [!WARNING]
+> Azure resource renaming is not an in-place migration. Applying lab naming to an
+> existing legacy- or customized SCCA-named deployment can create parallel resources; plan migration
+> and cleanup explicitly. An incremental deployment does not remove old names.
+
+<!-- -->
 
 > [!WARNING]
 > When changing any bicep files, be sure to compile the changes to JSON.
@@ -286,27 +385,34 @@ Use the `New-AzSubscriptionDeployment` PowerShell cmdlet or the `az deployment s
 
 ### Connect to Azure
 
-Before executing an deployment, first ensure you are connected to Azure. Use the following examples to connect to any of the supported Azure clouds:
+Before executing a deployment, select and authenticate to the intended cloud with
+the tool you will use to deploy. For this Azure Government lab, use the examples
+below. Azure CLI and Azure PowerShell maintain separate cloud/account contexts;
+configuring one does not authenticate or select the cloud for the other. For other
+supported clouds, use the appropriate environment name for that tool.
 
 ```PowerShell
-# PowerShell
-Connect-AzAccount -Environment '<Azure Cloud Name>' -UseDeviceAuthentication
+# Azure PowerShell
+Connect-AzAccount -Environment AzureUSGovernment
 ```
 
 ```BASH
-# AZ CLI
-az cloud set -n '<Azure Cloud Name>'
+# Azure CLI
+az cloud set --name AzureUSGovernment
 az login
 ```
 
 ### Deployment
 
-To deploy MLZ, specify the values for the location, parameters file, and template file.
+The examples below use the intended lab region, `usgovarizona`, after selecting the
+`AzureUSGovernment` cloud and the appropriate subscription. Supply a parameters
+file and a synchronized compiled template. These are instructions, not evidence
+of a successful lab deployment.
 
 ```PowerShell
 # PowerShell
 New-AzSubscriptionDeployment `
-  -Location 'eastus' `
+  -Location 'usgovarizona' `
   -TemplateFile 'mlz.json' `
   -TemplateParametersFile 'mlz.parameters.json'
 ```
@@ -314,7 +420,7 @@ New-AzSubscriptionDeployment `
 ```BASH
 # AZ CLI
 az deployment sub create \
-  --location 'eastus' \
+  --location 'usgovarizona' \
   --template-file './mlz.json' \
   --parameters @mlz.parameters.json
 ```

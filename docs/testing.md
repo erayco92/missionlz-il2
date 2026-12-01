@@ -12,7 +12,7 @@ ratchet gate behaves, and how to raise the baseline.
 
 - **PowerShell 7.4+** (`pwsh`), including on Windows. Windows PowerShell 5.1
   cannot run this repository's test harness.
-- **Pester 6.0.0** (pinned so local and CI produce the same number):
+- **Pester 6.0.0** (pinned in CI; use the same version locally):
 
 ```powershell
 Install-Module Pester -RequiredVersion 6.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
@@ -31,11 +31,53 @@ pwsh ./tests/Invoke-Tests.ps1
 
 This runs every `*.Tests.ps1` under `tests/`, measures line coverage over
 `src/artifacts/*.ps1`, writes a JaCoCo report to `coverage.xml` at the repo root,
-and prints a single coverage percentage. The same command runs in CI, so the local
-result matches CI.
+and prints a single coverage percentage. CI uses the same runner; parity also
+requires matching tool versions and compiled artifacts.
 
 The tests exercise the artifact scripts through **mocks** (no live Azure calls, no
 credentials, no network) and make **no edits** to the production scripts.
+
+Static `It` definitions are source declarations. Parameterized definitions expand
+into multiple discovered cases; executed results come from a Pester run. Measured
+coverage is a separate artifact-script line-coverage result, not a test count.
+
+### Deployment profile and naming regression tests
+
+Before deployment, compile Bicep and execute regression tests against that artifact.
+Ensure the ARM template and portal UI definition originate from the same repository
+revision. Azure CLI with the repository-pinned Bicep 0.39.26 is required:
+
+```powershell
+az bicep build --file .\src\mlz.bicep --outfile .\src\mlz.json
+Import-Module Pester -RequiredVersion 6.0.0
+Invoke-Pester -Path .\tests\DeploymentProfile.Tests.ps1,.\tests\NamingConvention.Tests.ps1 -Output Detailed
+```
+
+These tests evaluate compiled tier-selection and deployment-condition expressions
+for `lab-il2` and `legacy`, and verify downstream peering, storage, diagnostics,
+security, and portal-control contracts. NIC subnet metadata is substituted for the
+Azure GET response. Naming tests evaluate exact completed names at the compiled
+core consumers, profile forwarding, region mapping, suffix and role placement,
+environment independence, legacy/add-on defaults, hash seeds, and workload exceptions.
+Additional scenarios cover Arizona's actual mapping, the independent 45-property
+naming contract, the exact 56-output portal contract and Windows SKU mapping,
+obsolete UI references, empty-delimiter module naming, and a single-character
+identifier. Virginia, maximum-length identifiers, and legacy scenarios remain.
+
+The bounded ARM-expression helper rejects unsupported functions. It does not enforce
+parameter constraints or implement full ARM/portal semantics. Output-name checks do
+not validate types/values or portal runtime behavior. Empty-delimiter tests cover the
+reusable naming module; full MLZ networking fixes `'-'`, with no root or portal option.
+Offline regression testing does not establish successful Azure deployment,
+regional availability, or compliance validation.
+
+The full test command above also discovers these tests. They do not change the
+PowerShell artifact coverage scope or baseline.
+
+The runner imports Pester with `-MinimumVersion 5.0.0`, not an exact pin; use the
+required 6.0.0 version for local/CI parity. Neither the runner nor the Pester CI job
+compiles Bicep. The separate Bicep build workflow regenerates ARM and can commit/push
+it; do not invoke that workflow as a read-only validation step.
 
 ## How coverage is measured
 

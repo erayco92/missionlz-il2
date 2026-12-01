@@ -30,6 +30,29 @@ Our intent is to enable IT Admins to use this software to:
 - Customize the deployment configuration to suit specific needs
 - Deploy multiple customer workloads in production.
 
+## Azure Government engineering lab
+
+This repository customizes upstream MLZ. The root `deploymentProfile` defaults to
+`lab-il2`: Hub and Operations subscriptions and networks only. Identity, Shared
+Services, ADDS, and MLZ jump-box workloads are excluded; Bastion is optional.
+Azure Firewall Premium remains the default. `legacy` retains upstream behavior.
+
+USGov Arizona (`usgovarizona`) is the intended lab region, not a hardcoded setting.
+Regional selection and naming abbreviations remain dynamic. Offline regression
+testing does not establish successful Azure deployment, regional availability,
+or compliance validation.
+
+Architecture, SCCA, IL5, and add-on material remains upstream/reference guidance,
+not evidence of lab deployment or compliance validation. See the
+[command-line guide](./docs/deployment-guides/command-line-tools.md) for naming and
+diagnostic storage encryption, and [testing](./docs/testing.md) for validation scope.
+
+> [!WARNING]
+> Compile Bicep before deployment and execute the regression tests against the
+> matching compiled ARM artifact. Ensure the ARM template and portal UI definition
+> originate from the same repository revision. Published deployment buttons do not
+> include local uncommitted changes.
+
 ## Deployment Options
 
 Mission Landing Zone can be deployed from the Azure Portal, or with Azure command line tools. Choose the desired option below for detailed deployment documentation.

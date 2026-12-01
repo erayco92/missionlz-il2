@@ -22,6 +22,13 @@ The following prerequisites are required on the target Azure subscription(s):
 
 ### Create the Template Spec
 
+Compile Bicep and execute regression tests against the matching compiled ARM artifact
+before creating or deploying a template spec. Ensure the ARM template and portal UI
+definition originate from the same repository revision. See the
+[lab deployment guidance](../../README.md#azure-government-engineering-lab).
+Offline regression testing does not establish successful Azure deployment, regional
+availability, or compliance validation.
+
 Use the following steps to create the Template Spec resource using CloudShell:
 
 1. Download the following files to your local workstation:
@@ -106,7 +113,7 @@ Use the following steps to create the Template Spec resource using CloudShell:
       -Version '1.0' `
       -Location '<location>' `
       -TemplateFile 'mlz.json' `
-      -UIFormDefinitionFile 'mlz.portal.json' `
+      -UIFormDefinitionFile 'mlz.uiDefinition.json' `
       -Force
    ```
 
@@ -118,7 +125,7 @@ Use the following steps to create the Template Spec resource using CloudShell:
       --version '1.0' \
       --location '<location>' \
       --template-file 'mlz.json' \
-      --ui-form-definition 'mlz.portal.json' \
+      --ui-form-definition 'mlz.uiDefinition.json' \
       --yes
    ```
 
@@ -129,7 +136,7 @@ Use the following steps to create the Template Spec resource using CloudShell:
 - **Version | version:** the version number of the mlz code that will be stored in the template spec, e.g. 1.0.
 - **Location | location:** the Azure location for the template spec resource.
 - **TemplateFile | template-file:** the file path to the ARM template in the Azure Files share used by CloudShell.
-- **UIFormDefinitionFile | ui-form-definition:** the file path to the ARM template in the Azure Files share used by CloudShell.
+- **UIFormDefinitionFile | ui-form-definition:** the file path to the UI form definition JSON in the Azure Files share used by CloudShell.
 - **Force | yes:** this switch ensures the template spec is forcibly updated without confirmation if the resource and version already exist.
 
 ### Azure Firewall Public IP Addresses

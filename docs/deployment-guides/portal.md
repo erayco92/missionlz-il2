@@ -25,11 +25,32 @@ Click the appropriate button below to open the deployment UI.
 | Cloud  | Deployment Button |
 | :----- | :----- |
 | Azure Commercial | [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#blade/Microsoft_Azure_CreateUIDef/CustomDeploymentBlade/uri/https%3A%2F%2Fraw.githubusercontent.com%2FAzure%2Fmissionlz%2Fmain%2Fsrc%2Fmlz.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2FAzure%2Fmissionlz%2Fmain%2Fsrc%2Fmlz.uiDefinition.json) |
-| Azure Government |  [![Deploy to Azure Gov](https://aka.ms/deploytoazuregovbutton)](https://portal.azure.us/#blade/Microsoft_Azure_CreateUIDef/CustomDeploymentBlade/uri/https%3A%2F%2Fraw.githubusercontent.com%2FAzure%2Fmissionlz%2Fmain%2Fsrc%2Fmlz.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2FAzure%2Fmissionlz%2Fmain%2Fsrc%2Fmlz.uiDefinition.json) |
+| Azure Government |  [![Deploy to Azure Gov](https://aka.ms/deploytoazuregovbutton)](https://portal.azure.us/#blade/Microsoft_Azure_CreateUIDef/CustomDeploymentBlade/uri/https%3A%2F%2Fraw.githubusercontent.com%2Ferayco92%2Fmissionlz-il2%2Fmain%2Fsrc%2Fmlz.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Ferayco92%2Fmissionlz-il2%2Fmain%2Fsrc%2Fmlz.uiDefinition.json) |
 
 ### STEP 1: Basics
 
-The first step in the deployment UI is the Basics step. This requires basic information for your MLZ deployment: Subscription(s), Location, Resource Naming Prefix, and Environment Abbreviation.
+The local portal definition and Bicep root default to `lab-il2`: Hub and Operations
+subscriptions and networks only. Identity, Shared Services, ADDS, and MLZ jump-box
+workloads are excluded. Identity and Shared Services can be deployed independently.
+Select `legacy` for the upstream topology, workload options, and naming described
+below. Bastion remains optional. Lab names use the lab/region/IL2 context and the
+identifier as the final lab/deployment suffix. For example, `mlz` in USGov Arizona
+produces `afw-lab-az-il2-mlz` and `rg-lab-az-il2-hub-mlz`.
+The identifier accepts 1 to 5 lowercase letters or numbers. USGov Arizona is the
+intended lab region, not a hardcoded choice; select the actual deployment location.
+Its abbreviation is mapped dynamically; verify resource availability before deployment.
+Environment is used for tags/settings, not lab infrastructure names; temporary CMK
+VM naming is unchanged.
+
+> [!IMPORTANT]
+> The Government button targets `erayco92/missionlz-il2` on `main`; the Commercial
+> button retains upstream `Azure/missionlz` on `main`. Published deployment buttons
+> do not include local uncommitted changes. Compile Bicep and execute regression tests
+> against the matching ARM artifact before deployment. Ensure ARM and UI files
+> originate from the same repository revision. Offline regression testing does not
+> establish successful Azure deployment, regional availability, or compliance validation.
+
+The first step in the deployment UI is the Basics step. This requires basic information for your MLZ deployment: Subscription(s), Location, Lab/deployment Suffix (Identifier), and Environment Abbreviation.
 
 #### Project Details
 
@@ -42,19 +63,20 @@ The project details provide the scope of the deployment. These elements also hel
 
 MLZ can deploy to a single subscription or multiple subscriptions. Microsoft recommends for test and evaluation deployments use a single subscription. For a production deployment a single subscription maybe used or multiple if you wish to keep billing of resources separate.
 
-Select subscription(s) for each: Hub, Identity, Operations, and Shared Services.  
+For `lab-il2`, select Hub and Operations subscriptions. For `legacy`, select Hub,
+Operations, Shared Services, and optionally Identity subscriptions.
 
 > [!NOTE]
 > The Identity option is not required. This is intended for customers that need to deploy domain controllers in Azure.
 
 #### Naming Components
 
-- **Resource Naming Prefix:** Specify a prefix for your MLZ resources. This prefix can help distinguish your MLZ resources and resource groups from other Azure resources. Ideally, the prefix would be an abbreviation for your organization or the department governing these resources.  The value must be between 3 to 6 alphanumeric characters.
-- **Environment Abbreviation:** Select the abbreviation for the target environment: `dev` = development, `test` = test, or `prod` = production.
+- **Lab/deployment Suffix (Identifier):** Enter 1 to 5 lowercase letters or numbers. For `lab-il2`, `mlz` makes general infrastructure names end in `-mlz`. The `legacy` profile retains the upstream identifier position.
+- **Environment Abbreviation:** Select `dev` = development, `test` = test, or `prod` = production for tags and service settings. This does not change lab infrastructure names; legacy and temporary CMK VM templates retain their existing naming behavior.
 
 ### STEP 2: Networking
 
-The following parameters affect networking. Each virtual network and subnet has been given a default address prefix to ensure they fall within the default super network. Refer to the [Networking page](docs/networking.md) for all the default address prefixes.
+The following parameters affect networking. Each virtual network and subnet has been given a default address prefix to ensure they fall within the default super network. Refer to the [Networking page](../networking.md) for all the default address prefixes.
 
 #### Hub Virtual Network
 
@@ -63,7 +85,8 @@ The following parameters affect networking. Each virtual network and subnet has 
 - **Hub Subnet CIDR Range:** the default subnet for the Hub virtual network. The range must fit in the Hub virtual network.
 - **Firewall Client Subnet CIDR Range:** the address space for the Azure Firewall Client subnet. The range must fit in the Hub Virtual Network CIDR range. The network mask must be a /26. |
 - **Firewall Management Subnet CIDR Range:** the address space for the Azure Firewall Management subnet. The range must fit in the Hub Virtual Network CIDR range. The network mask must be a /26.
-- **Firewall SKU:** the SKU for the Azure Firewall. For SCCA compliance, Azure Firewall Premium should be deployed for production. If necessary you can set the firewall SKU to Standard. Please [validate the SKU availability in your region](https://learn.microsoft.com/azure/firewall/premium-features#supported-regions) before deploying as there can be differences between clouds.
+- **Firewall SKU:** the SKU for the Azure Firewall; the current default is Premium.
+  For SCCA compliance, Azure Firewall Premium should be deployed for production. If necessary you can set the firewall SKU to Standard. Please [validate the SKU availability in your region](https://learn.microsoft.com/azure/firewall/premium-features#supported-regions) before deploying as there can be differences between clouds.
 
 #### Identity Virtual Network (Optional)
 
@@ -89,6 +112,27 @@ The following parameters affect networking. Each virtual network and subnet has 
 ### STEP 3: Security and Compliance
 
 MLZ has optional features that can be enabled in the Security and Compliance step.
+
+#### Diagnostic Storage Encryption
+
+For `lab-il2`, **Use customer-managed keys for diagnostic storage?** is an
+optional Boolean checkbox. The default is **No** (unchecked): diagnostic storage
+uses Microsoft-managed keys, retains encryption at rest and infrastructure
+encryption, and does not deploy the diagnostic-storage CMK workflow.
+
+**Yes** (checked) passes `enableCustomerDiagnosticStorageCmk = true` and enables
+the existing MLZ CMK workflow. This setting applies only to MLZ diagnostic storage;
+it does not control independently managed Identity, Shared Services, workload
+VM/disk, workload Key Vault, or other separately deployed resource encryption.
+
+The control is hidden for `legacy`, which always retains upstream diagnostic-storage
+CMK behavior without requiring opt-in.
+
+> [!WARNING]
+> No is the lab-il2 default. Compile Bicep and execute regression tests against the
+> matching ARM artifact before deployment. The CMK-enabled path retains the known
+> upstream `TagsByResource` issue and has not been validated successfully in Azure.
+> This option targets fresh deployments and adds no migration or cleanup logic.
 
 #### Microsoft Defender for Cloud - Cloud Security Posture Management
 
@@ -157,9 +201,14 @@ Review and validate the values selected for element in the UI. Once the values h
 
 ### Azure Firewall Public IP Addresses
 
-When deploying via the Azure portal, you can set the `additionalFwPipCount` parameter to control the number of static public IP addresses (PIPs) assigned to Azure Firewall. This enables advanced NAT rule scenarios.
+The root template accepts `additionalFwPipCount` (int, default: 0), but the current
+portal UI neither exposes this control nor emits the parameter. Use command-line
+parameters for additional Firewall PIPs; no portal control is introduced here.
 
-- **Parameter:** `additionalFwPipCount` (int, default: 0)
+Added portal regression tests check the exact 56 output names and Windows SKU
+mapping, not parameter types/values or hidden-control behavior. The Windows SKU
+dropdown default and other deferred portal findings require separate review and
+portal testing before deployment.
 
 ## Remove MLZ in the Azure Portal
 

@@ -10,6 +10,8 @@ targetScope = 'subscription'
   '-' // hyphen
 ])
 param delimiter string
+@allowed(['lab-il2', 'legacy'])
+param deploymentProfile string = 'legacy'
 param environmentAbbreviation string
 param identifier string
 param locationAbbreviation string
@@ -27,7 +29,7 @@ var tokens = {
 
   NAMING CONVENTION VARIABLES
 
-  The two variables below define the naming convention for all the resources deployed in MLZ and the MLZ add-ons. The concepts below
+  The two variables below define legacy naming for MLZ and its add-ons. Lab core overrides are defined separately below. The concepts below
   adhere to the best practices in the Cloud Adoption Framework. Resource names are defined using a different naming 
   components that are separated by a delimiter. The components are:
 
@@ -56,7 +58,7 @@ var namingConvention_Service = '${toLower(identifier)}${delimiter}${environmentA
 
 */
 
-var names = {
+var legacyNames = {
   actionGroup: replace(namingConvention, tokens.resource, resourceAbbreviations.actionGroups)
   applicationGroup: replace(namingConvention, tokens.resource, resourceAbbreviations.applicationGroups)
   applicationInsights: replace(namingConvention, tokens.resource, resourceAbbreviations.applicationInsights)
@@ -157,6 +159,64 @@ var names = {
   workspacePrivateEndpoint: replace(replace(namingConvention_Service, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, resourceAbbreviations.workspaces)
 }
 
+var isLabProfile = deploymentProfile == 'lab-il2' && contains(['hub', 'operations'], networkName)
+var labContext = 'lab${delimiter}${locationAbbreviation}${delimiter}il2'
+var labSuffix = '${delimiter}${toLower(identifier)}'
+var labSingleton = '${tokens.resource}${delimiter}${labContext}${delimiter}${tokens.purpose}${labSuffix}'
+var labSingletonService = '${tokens.resource}${delimiter}${labContext}${delimiter}${tokens.service}${delimiter}${tokens.purpose}${labSuffix}'
+var labTier = '${tokens.resource}${delimiter}${labContext}${delimiter}${networkName}${delimiter}${tokens.purpose}${labSuffix}'
+var labTierService = '${tokens.resource}${delimiter}${labContext}${delimiter}${networkName}${delimiter}${tokens.service}${delimiter}${tokens.purpose}${labSuffix}'
+
+// Only core infrastructure names change; VM, disk, and other workload templates remain legacy.
+var labNames = {
+  azureFirewall: replace(labSingleton, tokens.resource, resourceAbbreviations.azureFirewalls)
+  azureFirewallPolicy: replace(labSingleton, tokens.resource, resourceAbbreviations.firewallPolicies)
+  azureFirewallPublicIPAddress: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.publicIPAddresses), tokens.service, resourceAbbreviations.azureFirewalls)
+  azureFirewallPublicIPAddressDiagnosticSetting: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.publicIPAddresses}${delimiter}${resourceAbbreviations.azureFirewalls}')
+  azureFirewallDiagnosticSetting: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.azureFirewalls)
+  bastionHost: replace(labSingleton, tokens.resource, resourceAbbreviations.bastionHosts)
+  bastionHostDiagnosticSetting: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.bastionHosts)
+  bastionHostNetworkSecurityGroup: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.networkSecurityGroups), tokens.service, resourceAbbreviations.bastionHosts)
+  bastionHostNetworkSecurityGroupDiagnosticSetting: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.networkSecurityGroups}${delimiter}${resourceAbbreviations.bastionHosts}')
+  bastionHostPublicIPAddress: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.publicIPAddresses), tokens.service, resourceAbbreviations.bastionHosts)
+  bastionHostPublicIPAddressDiagnosticSetting: replace(replace(labSingletonService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.publicIPAddresses}${delimiter}${resourceAbbreviations.bastionHosts}')
+  keyVault: replace(labTier, tokens.resource, resourceAbbreviations.keyVaults)
+  keyVaultDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.keyVaults)
+  keyVaultNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, resourceAbbreviations.keyVaults)
+  keyVaultPrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, resourceAbbreviations.keyVaults)
+  logAnalyticsWorkspace: replace(labTier, tokens.resource, resourceAbbreviations.logAnalyticsWorkspaces)
+  logAnalyticsWorkspaceDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.logAnalyticsWorkspaces)
+  networkSecurityGroup: replace(labTier, tokens.resource, resourceAbbreviations.networkSecurityGroups)
+  networkSecurityGroupDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.networkSecurityGroups)
+  networkWatcherFlowLogsNetworkSecurityGroup: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkWatchersFlowLogs), tokens.service, resourceAbbreviations.networkSecurityGroups)
+  networkWatcherFlowLogsVirtualNetwork: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkWatchersFlowLogs), tokens.service, resourceAbbreviations.virtualNetworks)
+  privateLinkScope: replace(labTier, tokens.resource, resourceAbbreviations.privateLinkScopes)
+  privateLinkScopeNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, resourceAbbreviations.privateLinkScopes)
+  privateLinkScopePrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, resourceAbbreviations.privateLinkScopes)
+  // The core caller supplies "network" as a purpose; lab resource groups deliberately have no role token.
+  resourceGroup: replace(replace(labTier, tokens.resource, resourceAbbreviations.resourceGroups), '${delimiter}${tokens.purpose}', '')
+  routeTable: replace(labTier, tokens.resource, resourceAbbreviations.routeTables)
+  storageAccount: replace(labTier, tokens.resource, resourceAbbreviations.storageAccounts)
+  storageAccountBlobDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}blob')
+  storageAccountBlobNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}blob')
+  storageAccountBlobPrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}blob')
+  storageAccountDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.storageAccounts)
+  storageAccountFileDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}file')
+  storageAccountFileNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}file')
+  storageAccountFilePrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}file')
+  storageAccountQueueDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}queue')
+  storageAccountQueueNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}queue')
+  storageAccountQueuePrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}queue')
+  storageAccountTableDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}table')
+  storageAccountTableNetworkInterface: replace(replace(labTierService, tokens.resource, resourceAbbreviations.networkInterfaces), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}table')
+  storageAccountTablePrivateEndpoint: replace(replace(labTierService, tokens.resource, resourceAbbreviations.privateEndpoints), tokens.service, '${resourceAbbreviations.storageAccounts}${delimiter}table')
+  subnet: replace(labTier, tokens.resource, resourceAbbreviations.subnets)
+  userAssignedIdentity: replace(labTier, tokens.resource, resourceAbbreviations.userAssignedIdentities)
+  virtualMachineNetworkInterfaceDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, '${resourceAbbreviations.networkInterfaces}${delimiter}${resourceAbbreviations.virtualMachines}')
+  virtualNetwork: replace(labTier, tokens.resource, resourceAbbreviations.virtualNetworks)
+  virtualNetworkDiagnosticSetting: replace(replace(labTierService, tokens.resource, resourceAbbreviations.diagnosticSettings), tokens.service, resourceAbbreviations.virtualNetworks)
+}
+
 output delimiter string = delimiter
-output names object = names
+output names object = isLabProfile ? union(legacyNames, labNames) : legacyNames
 output tokens object = tokens
